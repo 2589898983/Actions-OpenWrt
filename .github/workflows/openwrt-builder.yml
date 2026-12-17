@@ -17,8 +17,8 @@ on:
   workflow_dispatch:
 
 env:
-  REPO_URL: https://github.com/coolsnowwolf/lede
-  REPO_BRANCH: master
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
+  REPO_BRANCH: openwrt-24.10
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: .config
   DIY_P1_SH: diy-part1.sh
@@ -82,7 +82,19 @@ jobs:
       id: package
       run: |
         cd openwrt
-        make defconfig
+        echo "CONFIG_TARGET_x86=y" >> .config
+        echo "CONFIG_TARGET_x86_64=y" >> .config
+        echo "CONFIG_TARGET_x86_64_DEVICE_generic=y" >> .config
+        echo "CONFIG_KERNEL_CFG80211_CERTIFICATION_ONUS=y" >> .config
+        echo "CONFIG_PACKAGE_ATH_DFS=y" >> .config
+        echo "CONFIG_PACKAGE_kmod-ath12k=y" >> .config
+        echo "CONFIG_PACKAGE_ath12k-firmware-qcn9274=y" >> .config
+        echo "# CONFIG_PACKAGE_wpad-basic-mbedtls is not set" >> .config
+        echo "# CONFIG_PACKAGE_wpad-basic-openssl is not set" >> .config
+        echo "CONFIG_PACKAGE_wpad-mesh-openssl=y" >> .config
+        echo "CONFIG_PACKAGE_hostapd-utils=y" >> .config
+        echo "CONFIG_PACKAGE_iw=y" >> .config
+        echo "CONFIG_PACKAGE_wireless-regdb=y" >> .configmake defconfig
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
