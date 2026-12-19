@@ -18,7 +18,40 @@
 
 # Modify hostname
 #sed -i 's/OpenWrt/P3TERX-Router/g' package/base-files/files/bin/config_generate
-# 1. 修改 wireless-regdb 源码规则，移除 CN 区域的 DFS 雷达限制并允许 160MHz 组合
+# 1. 系统层与驱动源码层双重强制开启 ath12k 软件加密（彻底解决设置 WPA2/WPA3 密码无法连接的 Bug）
+mkdir -p files/etc/modprobe.d
+echo "options ath12k crypto_mode=1" > files/etc/modprobe.d/ath12k.conf
+
+sed -i '/define Build\/Prepare/,$d' package/kernel/mac80211/Makefile
+cat << 'EOF' >> package/kernel/mac80211/Makefile
+
+define Build/Prepare
+	$(call Build/Prepare/Default)
+	sed -i 's/unsigned int ath12k_crypto_mode;/unsigned int ath12k_crypto_mode = 1;/g' $(PKG_BUILD_DIR)/drivers/net/wireless/ath/ath12k/core.c
+endef
+EOF
+
+# 2. 创建内核补丁：动态清除 DFS 雷达标志与 self-managed 锁区（秒开 160MHz，免除 60 秒等待）
+for kver in 6.6 6.12; do
+    mkdir -p target/linux/generic/patches-${kver}
+    cat << 'EOF' > target/linux/generic/patches-${kver}/999-unlock-dfs-and-self-managed.patch
+--- a/net/wireless/reg.c
++++ b/net/wireless/reg.c
+@@ -2345,6 +2345,9 @@ static void handle_channel_custom(struct wiphy *wiphy,
+ 	if (!chan)
+ 		return;
+ 
++	chan->flags &= ~(IEEE80211_CHAN_RADAR | IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_DISABLED);
++	chan->max_power = 30;
++
+ 	reg_rule = freq_reg_info_regd(MHZ_TO_KHZ(chan->center_freq),
+ 				      regd, bw);
+ 	if (IS_ERR(reg_rule)) {
+EOF
+done
+
+# 3. 解除 wireless-regdb 规则库中 CN 区域的 DFS 限制
+sed -i '/define Build\/Prepare/,$d' package/firmware/wireless-regdb/Makefile
 cat << 'EOF' >> package/firmware/wireless-regdb/Makefile
 
 define Build/Prepare
@@ -26,11 +59,4 @@ define Build/Prepare
 	sed -i '/country CN:/,/^$/ { s/DFS,//g; s/, DFS//g; s/NO-OUTDOOR,//g; s/, NO-OUTDOOR//g }' $(PKG_BUILD_DIR)/db.txt
 endef
 EOF
-
-# 2. 开机自动加载 CN 管制域
-mkdir -p files/etc/modprobe.d
-echo "options cfg80211 ieee80211_regdom=CN" > files/etc/modprobe.d/cfg80211.conf
-
-# 3. 解除 self-managed 网卡对外部 wireless-regdb 的屏蔽，允许解锁 160MHz
-find build_dir/ target/linux/ -name "reg.c" 2>/dev/null | xargs -r sed -i 's/REGULATORY_WIPHY_SELF_MANAGED/0/g'
-find target/linux/ -path "*/patches-*/*.patch" 2>/dev/null | xargs -r grep -l "WIPHY_SELF_MANAGED" | xargs -r sed -i 's/WIPHY_SELF_MANAGED/0/g'
+	
