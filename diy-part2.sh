@@ -39,3 +39,7 @@ define Hooks/Prepare/Post/remove_cn_dfs
 endef
 Hooks/Prepare/Post += remove_cn_dfs
 EOF
+# 4. 让 OpenClash 自动识别系统内置的 mihomo 内核
+mkdir -p files/etc/openclash/core
+ln -sf /usr/bin/mihomo files/etc/openclash/core/clash_meta
+
